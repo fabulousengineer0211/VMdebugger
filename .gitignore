@@ -1,0 +1,40 @@
+# VMdebugger .gitignore
+
+# Trace files (user's debugging data - don't commit)
+traces/
+*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.log
+*.tmp
+server_debug.log
+test_log.txt
+
+# Don't commit planning docs (optional - keep if you want)
+project-plan.md
+day-1-tasks.md
+PACKAGE_SUMMARY.md

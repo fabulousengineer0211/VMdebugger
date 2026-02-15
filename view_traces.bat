@@ -1,0 +1,3 @@
+@echo off
+echo Starting VMdebugger Viewer...
+python viewer_server.py

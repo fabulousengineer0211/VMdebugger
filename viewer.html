@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VMdebugger - Agent Trace Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            line-height: 1.6;
+        }
+
+        /* Header */
+        .header {
+            background: #252526;
+            border-bottom: 1px solid #3c3c3c;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #cccccc;
+        }
+
+        .header .tagline {
+            color: #858585;
+            font-size: 13px;
+        }
+
+        /* Container */
+        .container {
+            display: flex;
+            height: calc(100vh - 61px);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 350px;
+            background: #252526;
+            border-right: 1px solid #3c3c3c;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid #3c3c3c;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sidebar-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #cccccc;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .refresh-btn {
+            background: #0e639c;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background 0.2s;
+        }
+
+        .refresh-btn:hover {
+            background: #1177bb;
+        }
+
+        .trace-list {
+            padding: 8px;
+        }
+
+        .tree-group {
+            margin-bottom: 12px;
+        }
+
+        .tree-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: background 0.2s;
+            user-select: none;
+        }
+
+        .tree-header:hover {
+            background: #2d2d30;
+        }
+
+        .tree-icon {
+            font-size: 12px;
+            color: #858585;
+            transition: transform 0.2s;
+            width: 12px;
+        }
+
+        .tree-icon.expanded {
+            transform: rotate(90deg);
+        }
+
+        .tree-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #cccccc;
+            flex: 1;
+        }
+
+        .tree-count {
+            font-size: 11px;
+            color: #858585;
+            background: #3c3c3c;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        .tree-content {
+            display: none;
+            padding-left: 20px;
+            margin-top: 4px;
+        }
+
+        .tree-content.show {
+            display: block;
+        }
+
+        .trace-item {
+            background: #2d2d30;
+            border: 1px solid #3c3c3c;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .trace-item:hover {
+            background: #37373d;
+            border-color: #0e639c;
+        }
+
+        .trace-item:hover .delete-btn {
+            opacity: 1;
+        }
+
+        .trace-item.active {
+            background: #094771;
+            border-color: #0e639c;
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: #c5302c;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            padding: 4px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.2s, background 0.2s;
+            z-index: 10;
+        }
+
+        .delete-btn:hover {
+            background: #e53935;
+        }
+
+        .delete-dir-btn {
+            background: #c5302c;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-size: 10px;
+            cursor: pointer;
+            margin-left: auto;
+            transition: background 0.2s;
+        }
+
+        .delete-dir-btn:hover {
+            background: #e53935;
+        }
+
+        .trace-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #cccccc;
+            margin-bottom: 6px;
+        }
+
+        .trace-meta {
+            font-size: 11px;
+            color: #858585;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .trace-status {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        .status-success {
+            background: #1e7145;
+            color: #4ec9b0;
+        }
+
+        .status-failed {
+            background: #7a1212;
+            color: #f48771;
+        }
+
+        .empty-state {
+            padding: 32px;
+            text-align: center;
+            color: #858585;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        /* Main content */
+        .main-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+        }
+
+        .welcome {
+            text-align: center;
+            padding: 64px 24px;
+            color: #858585;
+        }
+
+        .welcome h2 {
+            font-size: 24px;
+            color: #cccccc;
+            margin-bottom: 12px;
+        }
+
+        .trace-header {
+            background: #252526;
+            border: 1px solid #3c3c3c;
+            border-radius: 6px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .trace-title {
+            font-size: 20px;
+            color: #cccccc;
+            margin-bottom: 12px;
+        }
+
+        .trace-stats {
+            display: flex;
+            gap: 24px;
+            font-size: 13px;
+            color: #858585;
+        }
+
+        /* Timeline */
+        .timeline {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .step-card {
+            background: #252526;
+            border: 1px solid #3c3c3c;
+            border-radius: 6px;
+            overflow: hidden;
+            transition: all 0.2s;
+        }
+
+        .step-card:hover {
+            border-color: #0e639c;
+        }
+
+        .step-card.success {
+            border-left: 4px solid #4ec9b0;
+        }
+
+        .step-card.failed {
+            border-left: 4px solid #f48771;
+        }
+
+        .step-header {
+            padding: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .step-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .step-icon.success {
+            background: #1e7145;
+            color: #4ec9b0;
+        }
+
+        .step-icon.failed {
+            background: #7a1212;
+            color: #f48771;
+        }
+
+        .step-info {
+            flex: 1;
+        }
+
+        .step-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #cccccc;
+        }
+
+        .step-tool {
+            font-size: 12px;
+            color: #858585;
+        }
+
+        .expand-icon {
+            color: #858585;
+            transition: transform 0.2s;
+        }
+
+        .expand-icon.expanded {
+            transform: rotate(90deg);
+        }
+
+        .step-details {
+            display: none;
+            padding: 0 16px 16px 52px;
+            border-top: 1px solid #3c3c3c;
+            animation: slideDown 0.2s;
+        }
+
+        .step-details.show {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .detail-section {
+            margin: 16px 0;
+        }
+
+        .detail-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #858585;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .reasoning-box {
+            background: #1e1e1e;
+            border-left: 3px solid #0e639c;
+            padding: 12px;
+            border-radius: 3px;
+            color: #d4d4d4;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .error-box {
+            background: #7a1212;
+            border-left: 3px solid #f48771;
+            padding: 12px;
+            border-radius: 3px;
+            color: #f48771;
+            font-size: 13px;
+        }
+
+        .timestamp {
+            font-size: 11px;
+            color: #858585;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #1e1e1e;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #424242;
+            border-radius: 5px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4e4e4e;
+        }
+
+        /* Loading */
+        .loading {
+            text-align: center;
+            padding: 32px;
+            color: #858585;
+        }
+
+        .spinner {
+            border: 3px solid #3c3c3c;
+            border-top: 3px solid #0e639c;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <h1>🔍 VMdebugger</h1>
+        <span class="tagline">Debug agents in 2 minutes, not 2 hours</span>
+    </div>
+
+    <!-- Container -->
+    <div class="container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <span class="sidebar-title">Traces</span>
+                <button class="refresh-btn" onclick="loadTraces()">Refresh</button>
+            </div>
+            <div id="traceList" class="trace-list">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    Loading traces...
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content" id="mainContent">
+            <div class="welcome">
+                <h2>Welcome to VMdebugger</h2>
+                <p>Select a trace from the sidebar to view details</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentTrace = null;
+
+        // Load traces on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadTraces();
+        });
+
+        async function loadTraces() {
+            const traceList = document.getElementById('traceList');
+            traceList.innerHTML = '<div class="loading"><div class="spinner"></div>Loading traces...</div>';
+
+            try {
+                const response = await fetch('/api/traces');
+                const data = await response.json();
+
+                if (data.traces.length === 0) {
+                    traceList.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📭</div>
+                            <div>No traces found</div>
+                            <div style="margin-top: 8px; font-size: 11px;">
+                                Run your agent to create traces
+                            </div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                traceList.innerHTML = '';
+                
+                // Group traces by date
+                const grouped = groupTracesByDate(data.traces);
+                
+                // Create tree structure
+                const periodOrder = ['Today', 'Yesterday', 'This Week'];
+                const sortedPeriods = Object.keys(grouped).sort((a, b) => {
+                    const aIndex = periodOrder.indexOf(a);
+                    const bIndex = periodOrder.indexOf(b);
+                    if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
+                    if (aIndex !== -1) return -1;
+                    if (bIndex !== -1) return 1;
+                    return b.localeCompare(a);
+                });
+                
+                sortedPeriods.forEach((period, index) => {
+                    const dateGroups = grouped[period];
+                    const treeGroup = createPeriodGroup(period, dateGroups, index === 0);
+                    traceList.appendChild(treeGroup);
+                });
+            } catch (error) {
+                traceList.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">⚠️</div>
+                        <div>Error loading traces</div>
+                        <div style="margin-top: 8px; font-size: 11px;">
+                            ${error.message}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function groupTracesByDate(traces) {
+            const groups = {};
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const yesterday = new Date(today);
+            yesterday.setDate(yesterday.getDate() - 1);
+
+            traces.forEach(trace => {
+                const traceDate = new Date(trace.start_time);
+                const traceDay = new Date(traceDate.getFullYear(), traceDate.getMonth(), traceDate.getDate());
+                
+                let groupKey;
+                if (traceDay.getTime() === today.getTime()) {
+                    groupKey = 'Today';
+                } else if (traceDay.getTime() === yesterday.getTime()) {
+                    groupKey = 'Yesterday';
+                } else if (traceDay > new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)) {
+                    groupKey = 'This Week';
+                } else {
+                    groupKey = traceDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                }
+
+                if (!groups[groupKey]) {
+                    groups[groupKey] = {};
+                }
+                
+                // Sub-group by specific date
+                const dateKey = traceDate.toLocaleDateString('en-US', { 
+                    day: '2-digit', 
+                    month: 'short', 
+                    year: 'numeric' 
+                });
+                
+                if (!groups[groupKey][dateKey]) {
+                    groups[groupKey][dateKey] = [];
+                }
+                groups[groupKey][dateKey].push(trace);
+            });
+
+            return groups;
+        }
+
+        function createPeriodGroup(period, dateGroups, expandByDefault = false) {
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'tree-group';
+
+            const headerId = `tree-${period.replace(/\s/g, '-')}`;
+            const contentId = `content-${period.replace(/\s/g, '-')}`;
+            
+            // Count total traces in this period
+            const totalTraces = Object.values(dateGroups).reduce((sum, traces) => sum + traces.length, 0);
+
+            groupDiv.innerHTML = `
+                <div class="tree-header" onclick="toggleTree('${contentId}', '${headerId}')">
+                    <span class="tree-icon ${expandByDefault ? 'expanded' : ''}" id="${headerId}">▶</span>
+                    <span class="tree-title">${period}</span>
+                    <span class="tree-count">${totalTraces}</span>
+                </div>
+                <div class="tree-content ${expandByDefault ? 'show' : ''}" id="${contentId}"></div>
+            `;
+
+            const content = groupDiv.querySelector('.tree-content');
+            
+            // Sort dates in descending order
+            const sortedDates = Object.keys(dateGroups).sort((a, b) => {
+                return new Date(b) - new Date(a);
+            });
+            
+            // Create sub-groups for each date
+            sortedDates.forEach((dateKey, index) => {
+                const traces = dateGroups[dateKey];
+                const dateGroup = createDateGroup(dateKey, traces, period === 'Today' && index === 0);
+                content.appendChild(dateGroup);
+            });
+
+            return groupDiv;
+        }
+
+        function createDateGroup(dateTitle, traces, expandByDefault = false) {
+            const groupDiv = document.createElement('div');
+            groupDiv.className = 'tree-group';
+            groupDiv.style.marginLeft = '12px';
+
+            const headerId = `date-${dateTitle.replace(/[\s,]/g, '-')}`;
+            const contentId = `date-content-${dateTitle.replace(/[\s,]/g, '-')}`;
+            
+            // Extract the date directory path from the first trace
+            const dateDir = traces.length > 0 ? traces[0].relative_path.split(/[/\\]/)[0] : '';
+
+            groupDiv.innerHTML = `
+                <div class="tree-header" onclick="toggleTree('${contentId}', '${headerId}')">
+                    <span class="tree-icon ${expandByDefault ? 'expanded' : ''}" id="${headerId}">▶</span>
+                    <span class="tree-title" style="font-size: 11px;">${dateTitle}</span>
+                    <span class="tree-count">${traces.length}</span>
+                    <button class="delete-dir-btn" onclick="event.stopPropagation(); deleteDirectory('${dateDir}', '${dateTitle}', ${traces.length})">Delete All</button>
+                </div>
+                <div class="tree-content ${expandByDefault ? 'show' : ''}" id="${contentId}"></div>
+            `;
+
+            const content = groupDiv.querySelector('.tree-content');
+            traces.forEach(trace => {
+                const traceItem = createTraceItem(trace);
+                traceItem.style.marginLeft = '12px';
+                content.appendChild(traceItem);
+            });
+
+            return groupDiv;
+        }
+
+        function toggleTree(contentId, headerId) {
+            const content = document.getElementById(contentId);
+            const icon = document.getElementById(headerId);
+            
+            content.classList.toggle('show');
+            icon.classList.toggle('expanded');
+        }
+
+        function createTraceItem(trace) {
+            const div = document.createElement('div');
+            div.className = 'trace-item';
+            div.onclick = (e) => {
+                // Don't load trace if clicking delete button
+                if (!e.target.classList.contains('delete-btn')) {
+                    loadTrace(trace.relative_path, div);
+                }
+            };
+
+            const status = trace.failed_steps > 0 ? 'failed' : 'success';
+            const statusText = trace.failed_steps > 0 ? 
+                `${trace.failed_steps} Failed` : 'Success';
+
+            // Show filename instead of trace name for easy tracking
+            div.innerHTML = `
+                <button class="delete-btn" onclick="event.stopPropagation(); deleteTrace('${trace.relative_path.replace(/\\/g, '\\\\')}', '${trace.filename}')">Delete</button>
+                <div class="trace-name">${trace.filename}</div>
+                <div class="trace-meta">
+                    <span class="trace-status status-${status}">${statusText}</span>
+                    <span>${trace.total_steps} steps</span>
+                </div>
+            `;
+
+            return div;
+        }
+
+        async function loadTrace(filename, traceItem) {
+            // Update active state
+            document.querySelectorAll('.trace-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            traceItem.classList.add('active');
+
+            const mainContent = document.getElementById('mainContent');
+            mainContent.innerHTML = '<div class="loading"><div class="spinner"></div>Loading trace...</div>';
+
+            try {
+                const response = await fetch(`/api/trace/${filename}`);
+                currentTrace = await response.json();
+                displayTrace(currentTrace);
+            } catch (error) {
+                mainContent.innerHTML = `
+                    <div class="welcome">
+                        <h2>Error</h2>
+                        <p>Could not load trace: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function displayTrace(trace) {
+            const mainContent = document.getElementById('mainContent');
+
+            const startTime = new Date(trace.start_time);
+            const endTime = new Date(trace.end_time);
+            const duration = ((endTime - startTime) / 1000).toFixed(2);
+
+            const failedSteps = trace.steps.filter(s => s.status === 'failed').length;
+            const successSteps = trace.steps.filter(s => s.status === 'success').length;
+
+            // Extract filename from currentTrace (stored when loading)
+            const currentFilename = document.querySelector('.trace-item.active .trace-name')?.textContent || 'trace';
+            
+            let html = `
+                <div class="trace-header">
+                    <div class="trace-title">${currentFilename}</div>
+                    <div class="trace-stats">
+                        <span>⏱️ ${duration}s</span>
+                        <span>✅ ${successSteps} successful</span>
+                        ${failedSteps > 0 ? `<span>❌ ${failedSteps} failed</span>` : ''}
+                        <span>📊 ${trace.steps.length} total steps</span>
+                    </div>
+                </div>
+
+                <div class="timeline">
+            `;
+
+            trace.steps.forEach((step, index) => {
+                const statusClass = step.status === 'success' ? 'success' : 'failed';
+                const statusIcon = step.status === 'success' ? '✓' : '✗';
+                const stepTime = new Date(step.timestamp).toLocaleTimeString();
+
+                html += `
+                    <div class="step-card ${statusClass}">
+                        <div class="step-header" onclick="toggleStep(${index})">
+                            <div class="step-icon ${statusClass}">${statusIcon}</div>
+                            <div class="step-info">
+                                <div class="step-name">Step ${step.step_number}: ${step.name}</div>
+                                <div class="step-tool">${stepTime}</div>
+                            </div>
+                            <div class="expand-icon" id="expand-${index}">▶</div>
+                        </div>
+                        <div class="step-details" id="details-${index}">
+                            <div class="detail-section">
+                                <div class="detail-label">🤔 Agent's Reasoning</div>
+                                <div class="reasoning-box">${step.reasoning}</div>
+                            </div>
+                            ${step.error ? `
+                                <div class="detail-section">
+                                    <div class="detail-label">❌ Error</div>
+                                    <div class="error-box">${step.error}</div>
+                                </div>
+                            ` : ''}
+                            <div class="timestamp">Timestamp: ${step.timestamp}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+
+            mainContent.innerHTML = html;
+        }
+
+        function toggleStep(stepIndex) {
+            const details = document.getElementById(`details-${stepIndex}`);
+            const expandIcon = document.getElementById(`expand-${stepIndex}`);
+
+            details.classList.toggle('show');
+            expandIcon.classList.toggle('expanded');
+        }
+
+        async function deleteTrace(relativePath, filename) {
+            if (!confirm(`Are you sure you want to delete "${filename}"?\n\nThis action cannot be undone.`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/delete/file/${encodeURIComponent(relativePath)}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    // Clear main content if this trace is currently displayed
+                    const activeItem = document.querySelector('.trace-item.active');
+                    if (activeItem && activeItem.querySelector('.trace-name').textContent === filename) {
+                        document.getElementById('mainContent').innerHTML = `
+                            <div class="empty-state">
+                                <h2>Trace Deleted</h2>
+                                <p>The trace has been successfully deleted.</p>
+                            </div>
+                        `;
+                    }
+                    
+                    // Reload trace list
+                    loadTraces();
+                } else {
+                    alert(`Failed to delete trace: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error deleting trace: ${error.message}`);
+            }
+        }
+
+        async function deleteDirectory(dateDir, dateTitle, count) {
+            if (!confirm(`Are you sure you want to delete all ${count} traces from "${dateTitle}"?\n\nThis will delete the entire directory and cannot be undone.`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/delete/directory/${encodeURIComponent(dateDir)}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    // Clear main content
+                    document.getElementById('mainContent').innerHTML = `
+                        <div class="empty-state">
+                            <h2>Directory Deleted</h2>
+                            <p>All traces from ${dateTitle} have been successfully deleted.</p>
+                        </div>
+                    `;
+                    
+                    // Reload trace list
+                    loadTraces();
+                } else {
+                    alert(`Failed to delete directory: ${result.message}`);
+                }
+            } catch (error) {
+                alert(`Error deleting directory: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>
